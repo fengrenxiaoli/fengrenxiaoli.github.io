@@ -1,0 +1,750 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07050d">
+<title>Merry Christmas</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #05040a;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    background: radial-gradient(120% 85% at 50% 28%, #120812 0%, #07050b 55%, #020105 100%);
+    color: #fff;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #c {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: manipulation;
+  }
+  .overlay {
+    position: fixed;
+    z-index: 2;
+    left: 0;
+    right: 0;
+    bottom: max(28px, env(safe-area-inset-bottom));
+    text-align: center;
+    pointer-events: none;
+    user-select: none;
+    opacity: 0;
+    transition: opacity 1.6s ease;
+  }
+  .overlay.show { opacity: 1; }
+  .title {
+    font-family: "Snell Roundhand", "Segoe Script", "Brush Script MT", "Apple Chancery", "Lucida Handwriting", cursive;
+    font-size: clamp(28px, 7.4vw, 40px);
+    letter-spacing: .02em;
+    font-weight: 500;
+    text-shadow: 0 0 26px rgba(255, 150, 210, .55), 0 2px 10px rgba(0, 0, 0, .6);
+  }
+  .sub {
+    margin-top: 8px;
+    font-size: 11px;
+    letter-spacing: .32em;
+    color: rgba(255, 220, 240, .55);
+  }
+  .hint {
+    position: fixed;
+    z-index: 2;
+    top: max(18px, env(safe-area-inset-top));
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 11px;
+    letter-spacing: .22em;
+    color: rgba(255, 210, 235, .45);
+    pointer-events: none;
+    transition: opacity .8s ease;
+    user-select: none;
+  }
+  .hint.hide { opacity: 0; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hint" id="hint">轻触屏幕</div>
+<div class="overlay" id="overlay">
+  <div class="title">Merry Christmas</div>
+  <div class="sub">A LITTLE GIFT</div>
+</div>
+<script>
+(function () {
+  'use strict';
+
+  var canvas = document.getElementById('c');
+  var ctx = canvas.getContext('2d');
+  var hint = document.getElementById('hint');
+  var overlay = document.getElementById('overlay');
+
+  var W = 0, H = 0, DPR = 1, cx = 0, cy = 0, S = 0;
+  var FOV = 4.2;
+  var TREE_COUNT = 2000;
+  var ORNAMENT_COUNT = 72;
+  var SPARKLE_COUNT = 50;
+  var SNOW_COUNT = 120;
+  var STAR_COUNT = 50;
+  var LAYERS = 6;
+  var TREE_BOTTOM = -1.05;
+  var TREE_HEIGHT = 2.10;
+  var TREE_BASE_R = 0.98;
+  var TREE_TAPER = 0.95;
+  var layerBotR = [];
+  var layerTopR = [];
+  var layerY0 = [];
+  var layerY1 = [];
+  var layerCum = [];
+  var FORM_TOTAL = 4.4;
+
+  function makeSprite(r, g, b) {
+    var size = 64;
+    var c = document.createElement('canvas');
+    c.width = c.height = size;
+    var x = c.getContext('2d');
+    var grad = x.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.22, 'rgba(255,255,255,0.96)');
+    grad.addColorStop(0.38, 'rgba(' + r + ',' + g + ',' + b + ',0.92)');
+    grad.addColorStop(0.64, 'rgba(' + r + ',' + g + ',' + b + ',0.28)');
+    grad.addColorStop(1, 'rgba(' + r + ',' + g + ',' + b + ',0)');
+    x.fillStyle = grad;
+    x.fillRect(0, 0, size, size);
+    return c;
+  }
+
+  function makeSparkle(r, g, b) {
+    var size = 64;
+    var c = document.createElement('canvas');
+    c.width = c.height = size;
+    var x = c.getContext('2d');
+    var grad = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(255,255,255,0.95)');
+    grad.addColorStop(0.20, 'rgba(' + r + ',' + g + ',' + b + ',0.85)');
+    grad.addColorStop(0.45, 'rgba(' + r + ',' + g + ',' + b + ',0.18)');
+    grad.addColorStop(1, 'rgba(' + r + ',' + g + ',' + b + ',0)');
+    x.fillStyle = grad;
+    x.fillRect(0, 0, size, size);
+    x.globalCompositeOperation = 'lighter';
+    x.strokeStyle = 'rgba(255,255,255,0.85)';
+    x.lineWidth = 2;
+    x.beginPath();
+    x.moveTo(32, 3); x.lineTo(32, 61);
+    x.moveTo(3, 32); x.lineTo(61, 32);
+    x.stroke();
+    x.globalAlpha = 0.45;
+    x.beginPath();
+    x.moveTo(13, 13); x.lineTo(51, 51);
+    x.moveTo(51, 13); x.lineTo(13, 51);
+    x.stroke();
+    return c;
+  }
+
+  function makeSnowflake() {
+    var size = 64;
+    var c = document.createElement('canvas');
+    c.width = c.height = size;
+    var x = c.getContext('2d');
+    x.translate(32, 32);
+    x.strokeStyle = 'rgba(255,255,255,0.9)';
+    x.lineWidth = 2.0;
+    x.lineCap = 'round';
+    x.shadowColor = 'rgba(255,220,240,0.7)';
+    x.shadowBlur = 2;
+    for (var i = 0; i < 6; i++) {
+      x.rotate(Math.PI / 3);
+      x.beginPath();
+      x.moveTo(0, 0);
+      x.lineTo(0, -26);
+      x.stroke();
+      x.beginPath();
+      x.moveTo(0, -15);
+      x.lineTo(6, -21);
+      x.moveTo(0, -15);
+      x.lineTo(-6, -21);
+      x.stroke();
+      x.beginPath();
+      x.moveTo(0, -21);
+      x.lineTo(4, -25);
+      x.moveTo(0, -21);
+      x.lineTo(-4, -25);
+      x.stroke();
+    }
+    return c;
+  }
+
+  function makeBell() {
+    var size = 64;
+    var c = document.createElement('canvas');
+    c.width = c.height = size;
+    var x = c.getContext('2d');
+
+    var glow = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    glow.addColorStop(0, 'rgba(255,240,180,0.55)');
+    glow.addColorStop(0.5, 'rgba(255,200,90,0.15)');
+    glow.addColorStop(1, 'rgba(255,200,90,0)');
+    x.fillStyle = glow;
+    x.fillRect(0, 0, size, size);
+
+    x.save();
+    x.translate(32, 31);
+    x.beginPath();
+    x.moveTo(0, -22);
+    x.bezierCurveTo(8, -22, 10, -13, 12, -4);
+    x.bezierCurveTo(15, 5, 20, 11, 23, 16);
+    x.lineTo(-23, 16);
+    x.bezierCurveTo(-20, 11, -15, 5, -12, -4);
+    x.bezierCurveTo(-10, -13, -8, -22, 0, -22);
+    x.closePath();
+    var g = x.createLinearGradient(-20, -10, 20, 18);
+    g.addColorStop(0, '#fff0c0');
+    g.addColorStop(0.45, '#ffd36b');
+    g.addColorStop(1, '#c48626');
+    x.fillStyle = g;
+    x.shadowColor = 'rgba(255,190,80,0.8)';
+    x.shadowBlur = 8;
+    x.fill();
+    x.shadowBlur = 0;
+    x.strokeStyle = 'rgba(255,245,200,0.85)';
+    x.lineWidth = 1.4;
+    x.stroke();
+
+    x.beginPath();
+    x.arc(0, -25, 3.2, 0, Math.PI * 2);
+    x.strokeStyle = 'rgba(255,235,170,0.9)';
+    x.lineWidth = 1.8;
+    x.stroke();
+
+    x.beginPath();
+    x.moveTo(-23, 16);
+    x.lineTo(23, 16);
+    x.stroke();
+
+    x.beginPath();
+    x.arc(0, 20, 3.6, 0, Math.PI * 2);
+    x.fillStyle = '#ffd36b';
+    x.fill();
+    x.restore();
+
+    return c;
+  }
+
+  function makeHalo(r, g, b) {
+    var size = 256;
+    var c = document.createElement('canvas');
+    c.width = c.height = size;
+    var x = c.getContext('2d');
+    var grad = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+    grad.addColorStop(0, 'rgba(' + r + ',' + g + ',' + b + ',0.55)');
+    grad.addColorStop(0.4, 'rgba(' + r + ',' + g + ',' + b + ',0.22)');
+    grad.addColorStop(1, 'rgba(' + r + ',' + g + ',' + b + ',0)');
+    x.fillStyle = grad;
+    x.fillRect(0, 0, size, size);
+    return c;
+  }
+
+  var SPR = {
+    white: makeSprite(255, 255, 255),
+    pinkWhite: makeSprite(255, 238, 248),
+    pinkLight: makeSprite(255, 205, 233),
+    pink: makeSprite(255, 165, 215),
+    pinkDeep: makeSprite(245, 130, 195),
+    red: makeSprite(255, 80, 80),
+    gold: makeSprite(255, 215, 120),
+    starGlow: makeSprite(255, 190, 225),
+    sparkleWhite: makeSparkle(255, 240, 250),
+    sparklePink: makeSparkle(255, 170, 215),
+    bell: makeBell(),
+    snowflake: makeSnowflake(),
+    auraPink: makeHalo(255, 120, 195),
+    auraWhite: makeHalo(255, 235, 250)
+  };
+  var PINKS = [
+    SPR.white, SPR.white, SPR.white, SPR.white, SPR.white,
+    SPR.pinkWhite, SPR.pinkWhite, SPR.pinkWhite,
+    SPR.pinkLight, SPR.pinkLight,
+    SPR.pink, SPR.pink,
+    SPR.pinkDeep
+  ];
+  var ORNAMENTS = [SPR.red, SPR.red, SPR.gold, SPR.gold, SPR.white, SPR.pinkLight];
+  var SPARKS = [SPR.white, SPR.pinkLight, SPR.pink, SPR.gold, SPR.gold];
+
+  function pick(arr) {
+    return arr[(Math.random() * arr.length) | 0];
+  }
+
+  var tree = [], ornaments = [], sparkles = [];
+  var snow = [], bgStars = [], burst = [], ribbonPaths = [];
+  var starFlash = 0;
+  var lastT = 0;
+  var rot = 0;
+  var formStart = 0;
+  var formSec = 0;
+  var forming = true;
+  var ribbonFade = 0;
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+    cx = W / 2;
+    cy = H * 0.45;
+    S = Math.min(W * 0.46, H * 0.29);
+    if (S > 420) S = 420;
+  }
+
+  function buildLayers() {
+    layerBotR = [];
+    layerTopR = [];
+    layerY0 = [];
+    layerY1 = [];
+    layerCum = [];
+    var total = 0;
+    for (var k = 0; k < LAYERS; k++) {
+      var y0 = TREE_BOTTOM + (TREE_HEIGHT / LAYERS) * k;
+      var y1 = TREE_BOTTOM + (TREE_HEIGHT / LAYERS) * (k + 1);
+      var botR = TREE_BASE_R * (1 - (k / LAYERS) * TREE_TAPER);
+      var topR = (k === LAYERS - 1) ? 0.04 : botR * 0.45;
+      layerBotR.push(botR);
+      layerTopR.push(topR);
+      layerY0.push(y0);
+      layerY1.push(y1);
+      total += botR + topR;
+      layerCum.push(total);
+    }
+  }
+
+  function pickLayer() {
+    var r = Math.random() * layerCum[LAYERS - 1];
+    for (var k = 0; k < LAYERS; k++) {
+      if (r <= layerCum[k]) return k;
+    }
+    return LAYERS - 1;
+  }
+
+  function layerSurface(k, u) {
+    var r = layerBotR[k] + (layerTopR[k] - layerBotR[k]) * u;
+    var y = layerY0[k] + (layerY1[k] - layerY0[k]) * u;
+    return { r: r, y: y };
+  }
+
+  function addRibbonPath(turns, start, dir, radiusScale, segs, color, glowColor, width, glowWidth, alpha) {
+    var pts = [];
+    var i;
+    for (i = 0; i <= segs; i++) {
+      var t = i / segs;
+      var a = start + dir * t * Math.PI * 2 * turns;
+      var r = TREE_BASE_R * (1 - t * TREE_TAPER) * radiusScale;
+      pts.push({
+        x: r * Math.cos(a),
+        y: -1.05 + t * 2.06,
+        z: r * Math.sin(a)
+      });
+    }
+    ribbonPaths.push({
+      pts: pts,
+      color: color,
+      glowColor: glowColor,
+      width: width,
+      glowWidth: glowWidth,
+      alpha: alpha
+    });
+  }
+
+  function attachFormation(p) {
+    var rT = Math.sqrt(p.x * p.x + p.z * p.z);
+    var angT = Math.atan2(p.z, p.x);
+    var r0 = 0.03 + Math.random() * 0.20;
+    var ang0 = angT + (Math.random() - 0.5) * 2.0;
+    var y0 = 1.08 + Math.random() * 0.10;
+    p.ox = r0 * Math.cos(ang0);
+    p.oy = y0;
+    p.oz = r0 * Math.sin(ang0);
+    var swirl = (Math.random() < 0.5 ? 1 : -1) * (0.5 + Math.random() * 0.8);
+    var angC = angT + swirl;
+    var rC = Math.max(0.06, rT * (0.35 + Math.random() * 0.35));
+    var yC = y0 + (p.y - y0) * 0.42;
+    p.mx = rC * Math.cos(angC);
+    p.my = yC;
+    p.mz = rC * Math.sin(angC);
+    p.delay = ((1.05 - p.y) / 2.10) * 2.4 + Math.random() * 0.30;
+    p.dur = 1.35 + Math.random() * 0.35;
+  }
+
+  function build() {
+    buildLayers();
+    var i, a, r, k, u, surf;
+
+    tree = [];
+    for (i = 0; i < TREE_COUNT; i++) {
+      k = pickLayer();
+      u = Math.random();
+      if (Math.random() < 0.24) u = Math.random() * 0.08;
+      surf = layerSurface(k, u);
+      r = surf.r;
+      if (Math.random() < 0.15) r *= 0.35 + Math.random() * 0.5;
+      r *= 0.94 + Math.random() * 0.12;
+      a = Math.random() * Math.PI * 2;
+      tree.push({
+        x: r * Math.cos(a),
+        z: r * Math.sin(a),
+        y: surf.y + (Math.random() - 0.5) * 0.012,
+        size: 0.020 + Math.random() * 0.036,
+        sprite: pick(PINKS),
+        baseAlpha: 0.68 + Math.random() * 0.32,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.6 + Math.random() * 1.8
+      });
+    }
+
+    ornaments = [];
+    for (i = 0; i < ORNAMENT_COUNT; i++) {
+      k = pickLayer();
+      u = Math.random();
+      if (Math.random() < 0.35) u = Math.random() * 0.16;
+      surf = layerSurface(k, u);
+      a = Math.random() * Math.PI * 2;
+      r = surf.r * 1.04;
+      var isBell = (i % 5 === 0);
+      ornaments.push({
+        x: r * Math.cos(a),
+        z: r * Math.sin(a),
+        y: surf.y - 0.02,
+        size: isBell ? (0.085 + Math.random() * 0.035) : (0.055 + Math.random() * 0.040),
+        sprite: isBell ? SPR.bell : pick(ORNAMENTS),
+        baseAlpha: 0.72 + Math.random() * 0.25,
+        phase: Math.random() * Math.PI * 2,
+        speed: 1.4 + Math.random() * 1.8
+      });
+    }
+
+    sparkles = [];
+    for (i = 0; i < SPARKLE_COUNT; i++) {
+      k = pickLayer();
+      u = Math.random();
+      surf = layerSurface(k, u);
+      a = Math.random() * Math.PI * 2;
+      r = surf.r * 1.02;
+      sparkles.push({
+        x: r * Math.cos(a),
+        z: r * Math.sin(a),
+        y: surf.y,
+        size: 0.048 + Math.random() * 0.042,
+        sprite: i % 2 === 0 ? SPR.sparkleWhite : SPR.sparklePink,
+        baseAlpha: 0.70 + Math.random() * 0.30,
+        phase: Math.random() * Math.PI * 2,
+        speed: 1.1 + Math.random() * 2.1
+      });
+    }
+
+    snow = [];
+    for (i = 0; i < SNOW_COUNT; i++) {
+      var isFlake = (i % 9 === 0);
+      snow.push({
+        x: Math.random(),
+        y: Math.random(),
+        r: isFlake ? (0.020 + Math.random() * 0.016) : (0.005 + Math.random() * 0.010),
+        vy: 0.010 + Math.random() * 0.028,
+        drift: (Math.random() - 0.5) * 0.010,
+        phase: Math.random() * Math.PI * 2,
+        alpha: isFlake ? (0.35 + Math.random() * 0.35) : (0.25 + Math.random() * 0.45),
+        sprite: isFlake ? SPR.snowflake : SPR.white
+      });
+    }
+
+    bgStars = [];
+    for (i = 0; i < STAR_COUNT; i++) {
+      bgStars.push({
+        x: Math.random(),
+        y: Math.random() * 0.75,
+        r: 0.0025 + Math.random() * 0.0055,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.4 + Math.random() * 1.4,
+        alpha: 0.25 + Math.random() * 0.45
+      });
+    }
+
+    for (i = 0; i < tree.length; i++) attachFormation(tree[i]);
+    for (i = 0; i < ornaments.length; i++) attachFormation(ornaments[i]);
+    for (i = 0; i < sparkles.length; i++) attachFormation(sparkles[i]);
+
+    ribbonPaths = [];
+    addRibbonPath(2.10, 0.30, 1, 1.035, 220, 'rgba(255,250,253,0.98)', 'rgba(255,140,200,0.38)', 1.4, 5.0, 1.0);
+    addRibbonPath(1.55, 1.40, -1, 1.015, 170, 'rgba(255,235,247,0.75)', 'rgba(255,150,200,0.28)', 1.0, 4.0, 0.9);
+  }
+
+  function drawParticle(p, cosR, sinR, time) {
+    var px = p.x, py = p.y, pz = p.z;
+    var fade = 1;
+    if (forming) {
+      var u = (formSec - p.delay) / p.dur;
+      if (u <= 0) return;
+      if (u < 1) {
+        var e = 1 - Math.pow(1 - u, 3);
+        var inv = 1 - e;
+        px = inv * inv * p.ox + 2 * inv * e * p.mx + e * e * p.x;
+        py = inv * inv * p.oy + 2 * inv * e * p.my + e * e * p.y;
+        pz = inv * inv * p.oz + 2 * inv * e * p.mz + e * e * p.z;
+        if (u < 0.35) fade = u / 0.35;
+      }
+    }
+    var x = px * cosR - pz * sinR;
+    var z = px * sinR + pz * cosR;
+    var persp = FOV / (FOV + z);
+    var sx = cx + x * S * persp;
+    var sy = cy - py * S * persp;
+    var tw = 0.85 + 0.15 * Math.sin(time * p.speed + p.phase);
+    var depth = 0.66 + (persp - 0.80) * 0.9;
+    var alpha = p.baseAlpha * tw * depth * fade;
+    if (alpha > 1) alpha = 1;
+    ctx.globalAlpha = alpha;
+    var sz = p.size * S * persp;
+    ctx.drawImage(p.sprite, sx - sz / 2, sy - sz / 2, sz, sz);
+  }
+
+  function drawRibbonStage(cosR, sinR, far, fade) {
+    if (fade <= 0) return;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (var r = 0; r < ribbonPaths.length; r++) {
+      var rp = ribbonPaths[r];
+      var pts = rp.pts;
+      var n = pts.length;
+      var sx = new Array(n);
+      var sy = new Array(n);
+      var zs = new Array(n);
+      for (var i = 0; i < n; i++) {
+        var pt = pts[i];
+        var xr = pt.x * cosR - pt.z * sinR;
+        var zr = pt.x * sinR + pt.z * cosR;
+        var p = FOV / (FOV + zr);
+        sx[i] = cx + xr * S * p;
+        sy[i] = cy - pt.y * S * p;
+        zs[i] = zr;
+      }
+      for (var layer = 0; layer < 2; layer++) {
+        var isGlow = layer === 0;
+        ctx.strokeStyle = isGlow ? rp.glowColor : rp.color;
+        ctx.lineWidth = isGlow ? rp.glowWidth : rp.width;
+        ctx.globalAlpha = fade * rp.alpha * (far ? 0.45 : 1.0);
+        ctx.beginPath();
+        var drawing = false;
+        for (i = 0; i < n - 1; i++) {
+          var zm = (zs[i] + zs[i + 1]) * 0.5;
+          var match = far ? zm >= 0 : zm < 0;
+          if (match) {
+            if (!drawing) {
+              ctx.moveTo(sx[i], sy[i]);
+              drawing = true;
+            }
+            ctx.lineTo(sx[i + 1], sy[i + 1]);
+          } else {
+            drawing = false;
+          }
+        }
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawStar(sx, sy, time) {
+    var pulse = 1 + 0.10 * Math.sin(time * 2.0) + starFlash * 0.55;
+    var glow = 0.40 * S * pulse;
+    ctx.globalAlpha = 0.72 + 0.18 * Math.sin(time * 2.0) + starFlash * 0.4;
+    ctx.drawImage(SPR.starGlow, sx - glow, sy - glow, glow * 2, glow * 2);
+    ctx.globalAlpha = 1;
+
+    var R = 0.10 * S * pulse;
+    ctx.save();
+    ctx.translate(sx, sy);
+
+    // 向上的长光束
+    var beam = ctx.createLinearGradient(0, -R * 3.6, 0, R * 0.2);
+    beam.addColorStop(0, 'rgba(255,220,240,0)');
+    beam.addColorStop(0.45, 'rgba(255,230,245,0.35)');
+    beam.addColorStop(1, 'rgba(255,245,252,0.85)');
+    ctx.strokeStyle = beam;
+    ctx.lineWidth = Math.max(1.0, S * 0.008);
+    ctx.beginPath();
+    ctx.moveTo(0, -R * 3.6);
+    ctx.lineTo(0, R * 0.2);
+    ctx.stroke();
+
+    // 旋转星芒
+    ctx.save();
+    ctx.rotate(time * 0.16);
+    ctx.strokeStyle = 'rgba(255,205,235,0.35)';
+    ctx.lineWidth = 1.0;
+    for (var k = 0; k < 8; k++) {
+      ctx.rotate(Math.PI / 4);
+      var ray = R * (2.0 + Math.sin(time * 2.2 + k) * 0.4);
+      ctx.beginPath();
+      ctx.moveTo(0, -R * 1.4);
+      ctx.lineTo(0, -ray);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.rotate(Math.sin(time * 0.7) * 0.08);
+    ctx.beginPath();
+    for (var i = 0; i < 16; i++) {
+      var rad = i % 2 === 0 ? R : R * 0.42;
+      var a = -Math.PI / 2 + i * Math.PI / 8;
+      var px = Math.cos(a) * rad;
+      var py = Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#fff5fb';
+    ctx.shadowColor = 'rgba(255,140,205,0.95)';
+    ctx.shadowBlur = 18 + starFlash * 30;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function spawnBurst() {
+    var topY = cy - 1.13 * S;
+    for (var i = 0; i < 34; i++) {
+      var a = Math.random() * Math.PI * 2;
+      var sp = (0.07 + Math.random() * 0.38) * S;
+      burst.push({
+        x: cx + (Math.random() - 0.5) * 4,
+        y: topY + (Math.random() - 0.5) * 4,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 0.10 * S,
+        life: 0.9 + Math.random() * 0.8,
+        ttl: 1.7,
+        size: 0.03 + Math.random() * 0.05,
+        sprite: pick(SPARKS),
+        alpha: 0.95
+      });
+    }
+    starFlash = 1;
+    hint.classList.add('hide');
+  }
+
+  function frame(now) {
+    if (!lastT) lastT = now;
+    if (!formStart) formStart = now;
+    var dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
+    var time = now / 1000;
+
+    formSec = (now - formStart) / 1000;
+    forming = formSec < FORM_TOTAL;
+    ribbonFade = Math.max(0, Math.min(1, (formSec - 3.4) / 1.0));
+    if (formSec > FORM_TOTAL - 0.4 && !overlay.classList.contains('show')) {
+      overlay.classList.add('show');
+    }
+
+    rot += dt * 0.16;
+    starFlash = Math.max(0, starFlash - dt * 2.4);
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'lighter';
+
+    var i, s0, tw, sz;
+
+    // 背景星
+    for (i = 0; i < bgStars.length; i++) {
+      s0 = bgStars[i];
+      tw = 0.55 + 0.45 * Math.sin(time * s0.speed + s0.phase);
+      ctx.globalAlpha = s0.alpha * tw;
+      sz = s0.r * Math.min(W, H) * 2.0;
+      ctx.drawImage(SPR.white, s0.x * W - sz / 2, s0.y * H - sz / 2, sz, sz);
+    }
+
+    var cosR = Math.cos(rot);
+    var sinR = Math.sin(rot);
+
+    // 树体背后的柔和光晕
+    var auraAlpha = Math.min(1, formSec / 2.2);
+    if (auraAlpha > 0) {
+      ctx.globalCompositeOperation = 'lighter';
+      var aw = S * 2.9, ah = S * 3.6;
+      ctx.globalAlpha = 0.30 * auraAlpha;
+      ctx.drawImage(SPR.auraPink, cx - aw / 2, cy - ah / 2, aw, ah);
+      var ww = S * 1.6, wh = S * 2.2;
+      ctx.globalAlpha = 0.18 * auraAlpha;
+      ctx.drawImage(SPR.auraWhite, cx - ww / 2, cy - wh / 2, ww, wh);
+      ctx.globalAlpha = 1;
+    }
+
+    // 树底淡粉柔光
+    var groundY = cy + 1.03 * S;
+    ctx.globalAlpha = 0.10;
+    ctx.drawImage(SPR.pink, cx - S * 1.7, groundY - S * 0.45, S * 3.4, S * 0.90);
+    ctx.globalAlpha = 1;
+
+    // 丝带（远侧）
+    drawRibbonStage(cosR, sinR, true, ribbonFade);
+
+    // 树体
+    ctx.globalCompositeOperation = 'lighter';
+    for (i = 0; i < tree.length; i++) drawParticle(tree[i], cosR, sinR, time);
+    for (i = 0; i < ornaments.length; i++) drawParticle(ornaments[i], cosR, sinR, time);
+    for (i = 0; i < sparkles.length; i++) drawParticle(sparkles[i], cosR, sinR, time);
+
+    // 丝带（近侧）
+    drawRibbonStage(cosR, sinR, false, ribbonFade);
+
+    // 树顶星
+    ctx.globalCompositeOperation = 'lighter';
+    drawStar(cx, cy - 1.13 * S, time);
+
+    // 点击爆发
+    for (i = burst.length - 1; i >= 0; i--) {
+      var b = burst[i];
+      b.life -= dt;
+      if (b.life <= 0) { burst.splice(i, 1); continue; }
+      b.vy += 0.55 * S * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      var k = b.life / b.ttl;
+      ctx.globalAlpha = Math.max(0, Math.min(1, k));
+      sz = b.size * S * (0.65 + 0.35 * k);
+      ctx.drawImage(b.sprite, b.x - sz / 2, b.y - sz / 2, sz, sz);
+    }
+
+    // 雪
+    for (i = 0; i < snow.length; i++) {
+      s0 = snow[i];
+      s0.y += s0.vy * dt;
+      s0.x += (s0.drift + Math.sin(time * 0.8 + s0.phase) * 0.006) * dt;
+      if (s0.y > 1.06) { s0.y = -0.06; s0.x = Math.random(); }
+      if (s0.x < -0.05) s0.x = 1.05;
+      if (s0.x > 1.05) s0.x = -0.05;
+      ctx.globalAlpha = s0.alpha * (0.75 + 0.25 * Math.sin(time * 0.9 + s0.phase));
+      sz = s0.r * Math.min(W, H) * 2.0;
+      ctx.drawImage(s0.sprite, s0.x * W - sz / 2, s0.y * H - sz / 2, sz, sz);
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', resize, { passive: true });
+  window.addEventListener('pointerdown', spawnBurst, { passive: true });
+  resize();
+  build();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
