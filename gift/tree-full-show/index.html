@@ -720,7 +720,7 @@
   var autoTimer = AUTO_INTERVAL;
   var musicUserPaused = false;
   var SHAPE_MORPH_TIME = 1.8;
-  var SHAPE_SCHEDULE = ['tree', 'tree', 'tree', 'tree', 'tree', 'tree', 'galaxy', 'star', 'gift', 'snowflake', 'fireworks'];
+  var SHAPE_SCHEDULE = ['tree', 'galaxy', 'tree', 'star', 'tree', 'snowflake', 'tree', 'galaxy', 'tree', 'star', 'tree', 'fireworks'];
   var shapeStep = 0;
   var fireworksActive = false;
   var fireworkTimer = 0;
@@ -848,8 +848,12 @@
   function advanceShapeStep() {
     shapeStep = (shapeStep + 1) % SHAPE_SCHEDULE.length;
     var entry = SHAPE_SCHEDULE[shapeStep];
+    if (entry === 'tree') {
+      var autoIdx = AUTO_THEMES.indexOf(currentThemeName);
+      var nextTheme = AUTO_THEMES[(autoIdx + 1) % AUTO_THEMES.length];
+      applyTheme(nextTheme);
+    }
     fireworksActive = (entry === 'fireworks');
-    if (fireworksActive) fireworkTimer = 1.15;
     var next = fireworksActive ? 'tree' : entry;
     if (next !== shapeB) {
       shapeA = shapeB;
@@ -857,6 +861,7 @@
       shapeMix = 0;
       shapeEase = 0;
     }
+    if (fireworksActive) fireworkTimer = Math.min(fireworkTimer, 0.2);
   }
 
   function assignShapeTargets(p) {
@@ -896,64 +901,6 @@
     }
     p.starX = starX;
     p.starY = starY;
-
-    // 礼盒：盒身、盒盖、丝带和蝴蝶结；盖子会上下开合
-    var giftQ = Math.random();
-    var giftX, giftY;
-    var giftLid = false;
-    if (giftQ < 0.40) {
-      if (Math.random() < 0.30) {
-        var giftEdge = (Math.random() * 4) | 0;
-        if (giftEdge === 0) { giftX = -0.62 + Math.random() * 1.24; giftY = 0.12 + (Math.random() - 0.5) * 0.025; }
-        else if (giftEdge === 1) { giftX = -0.62 + Math.random() * 1.24; giftY = -0.88 + (Math.random() - 0.5) * 0.025; }
-        else if (giftEdge === 2) { giftX = -0.62 + (Math.random() - 0.5) * 0.025; giftY = -0.88 + Math.random() * 1.0; }
-        else { giftX = 0.62 + (Math.random() - 0.5) * 0.025; giftY = -0.88 + Math.random() * 1.0; }
-      } else {
-        giftX = -0.62 + Math.random() * 1.24;
-        giftY = -0.88 + Math.random() * 1.0;
-      }
-    } else if (giftQ < 0.48) {
-      if (Math.random() < 0.68) {
-        giftX = -0.075 + Math.random() * 0.15;
-        giftY = -0.88 + Math.random() * 1.0;
-      } else {
-        giftX = -0.62 + Math.random() * 1.24;
-        giftY = -0.42 + Math.random() * 0.15;
-      }
-    } else if (giftQ < 0.72) {
-      giftLid = true;
-      if (Math.random() < 0.30) {
-        var giftEdge2 = (Math.random() * 4) | 0;
-        if (giftEdge2 === 0) { giftX = -0.75 + Math.random() * 1.5; giftY = 0.44 + (Math.random() - 0.5) * 0.025; }
-        else if (giftEdge2 === 1) { giftX = -0.75 + Math.random() * 1.5; giftY = 0.18 + (Math.random() - 0.5) * 0.025; }
-        else if (giftEdge2 === 2) { giftX = -0.75 + (Math.random() - 0.5) * 0.025; giftY = 0.18 + Math.random() * 0.26; }
-        else { giftX = 0.75 + (Math.random() - 0.5) * 0.025; giftY = 0.18 + Math.random() * 0.26; }
-      } else {
-        giftX = -0.75 + Math.random() * 1.5;
-        giftY = 0.18 + Math.random() * 0.26;
-      }
-    } else if (giftQ < 0.78) {
-      giftLid = true;
-      giftX = -0.075 + Math.random() * 0.15;
-      giftY = 0.18 + Math.random() * 0.26;
-    } else {
-      giftLid = true;
-      if (Math.random() < 0.24) {
-        var knotR = Math.random() * 0.07;
-        var knotA = Math.random() * Math.PI * 2;
-        giftX = knotR * Math.cos(knotA);
-        giftY = 0.58 + knotR * Math.sin(knotA);
-      } else {
-        var loopSide = Math.random() < 0.5 ? -1 : 1;
-        var loopA = Math.random() * Math.PI * 2;
-        var loopR = 0.13 + Math.random() * 0.08;
-        giftX = loopSide * 0.25 + Math.cos(loopA) * loopR;
-        giftY = 0.61 + Math.sin(loopA) * loopR * 0.75;
-      }
-    }
-    p.giftX = giftX;
-    p.giftY = giftY;
-    p.giftLid = giftLid;
 
     // 雪花：六条主臂 + 侧枝
     var armIdx = (Math.random() * 6) | 0;
@@ -1010,10 +957,6 @@
       var ssx = p.starX * sp, ssy = p.starY * sp;
       shapeScratchX = ssx * scr - ssy * ssr;
       shapeScratchY = ssx * ssr + ssy * scr;
-    } else if (shape === 'gift') {
-      var open = 0.5 - 0.5 * Math.cos(time * 1.7);
-      shapeScratchX = p.giftX;
-      shapeScratchY = p.giftY + (p.giftLid ? open * 0.30 : 0);
     } else if (shape === 'snowflake') {
       var ss = time * 0.12;
       var cs = Math.cos(ss), sn = Math.sin(ss);
@@ -1339,10 +1282,37 @@
     starFlash = 1;
   }
 
+  function drawTreeLightSweep(time, vis) {
+    if (vis <= 0.01) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.translate(cx, cy - S * 0.06);
+    var n = 9;
+    var base = time * 0.26;
+    for (var i = 0; i < n; i++) {
+      var a = base + i * Math.PI * 2 / n;
+      var half = 0.060 + 0.012 * Math.sin(time * 1.7 + i);
+      var len = S * (1.35 + 0.35 * (0.5 + 0.5 * Math.sin(time * 1.1 + i * 1.9)));
+      var grad = ctx.createRadialGradient(0, 0, 0, 0, 0, len);
+      grad.addColorStop(0, currentTheme.glow);
+      grad.addColorStop(0.40, currentTheme.glow);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grad;
+      ctx.globalAlpha = vis * (0.17 + 0.035 * Math.sin(time * 2.3 + i * 1.2));
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a - half) * len, Math.sin(a - half) * len);
+      ctx.lineTo(Math.cos(a + half) * len, Math.sin(a + half) * len);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function spawnFirework() {
     var ex = cx + (Math.random() * 2 - 1) * 0.95 * S;
     var ey = cy - S * (0.25 + (Math.random() - 0.5) * 1.4);
-    var count = 26 + ((Math.random() * 10) | 0);
+    var count = 30 + ((Math.random() * 14) | 0);
     var baseSpeed = 0.24 + Math.random() * 0.18;
     burst.push({
       x: ex, y: ey, vx: 0, vy: 0,
@@ -1402,9 +1372,6 @@
     autoTimer -= dt;
     if (autoTimer <= 0) {
       autoTimer = AUTO_INTERVAL;
-      var autoIdx = AUTO_THEMES.indexOf(currentThemeName);
-      var nextTheme = AUTO_THEMES[(autoIdx + 1) % AUTO_THEMES.length];
-      applyTheme(nextTheme);
       advanceShapeStep();
       emitBurst();
     }
@@ -1412,11 +1379,17 @@
     shapeEase = shapeMix * shapeMix * (3 - 2 * shapeMix);
     var treeAlpha = (shapeA === 'tree' ? 1 - shapeEase : 0) + (shapeB === 'tree' ? shapeEase : 0);
 
-    if (fireworksActive) {
+    if (formSec > 4.8) {
       fireworkTimer -= dt;
       if (fireworkTimer <= 0) {
-        fireworkTimer = 0.42 + Math.random() * 0.25;
-        spawnFirework();
+        if (fireworksActive) {
+          fireworkTimer = 0.26 + Math.random() * 0.14;
+          spawnFirework();
+          if (Math.random() < 0.55) spawnFirework();
+        } else {
+          fireworkTimer = 0.85 + Math.random() * 0.65;
+          spawnFirework();
+        }
       }
     }
 
@@ -1456,6 +1429,9 @@
     ctx.globalAlpha = 0.14;
     ctx.drawImage(currentTheme.auraMain, cx - S * 1.7, groundY - S * 0.45, S * 3.4, S * 0.90);
     ctx.globalAlpha = 1;
+
+    // 树形的旋转光线
+    drawTreeLightSweep(time, treeAlpha * Math.min(1, formSec / 2.2));
 
     // 丝带（远侧）
     drawRibbonStage(cosR, sinR, true, ribbonFade * treeAlpha);
