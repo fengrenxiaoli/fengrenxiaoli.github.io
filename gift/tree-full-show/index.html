@@ -729,6 +729,7 @@
   var shapeB = 'tree';
   var shapeMix = 1;
   var shapeEase = 1;
+  var bellSpriteMix = 0;
   var SNOW_ROOTS = [0.34, 0.58, 0.80];
   var STAR_VERTS = [];
   (function () {
@@ -742,6 +743,11 @@
   var shapeScratchY = 0;
   var shapeScratchSize = 1;
   var shapeScratchDepth = 1;
+  var BELL_GROUPS = [
+    { x: -0.68, y: -0.06, s: 0.45, phase: 0.0, theme: 'rose' },
+    { x: 0.0, y: 0.0, s: 0.50, phase: 1.9, theme: 'gold' },
+    { x: 0.68, y: -0.06, s: 0.45, phase: 3.8, theme: 'aurora' }
+  ];
 
   function resize() {
     DPR = Math.min(window.devicePixelRatio || 1, 2);
@@ -904,7 +910,9 @@
     p.starX = starX;
     p.starY = starY;
 
-    // 铃铛：吊环、钟身、钟口和铃舌
+    // 铃铛：三只不同主题色的小铃铛拼成一簇（吊环、钟身、钟口和铃舌）
+    var bellG = (Math.random() * BELL_GROUPS.length) | 0;
+    var bellGroup = BELL_GROUPS[bellG];
     var bellQ = Math.random();
     var bellX, bellY;
     if (bellQ < 0.06) {
@@ -937,8 +945,12 @@
         bellX = (Math.random() * 2 - 1) * bellHalf;
       }
     }
-    p.bellX = bellX;
-    p.bellY = bellY;
+    p.bellGroup = bellG;
+    p.bellLX = bellX;
+    p.bellLY = bellY;
+    var bellTheme = THEMES[bellGroup.theme];
+    var bellTone = Math.abs(p.tone || 0) % bellTheme.treeSprites.length;
+    p.bellSprite = bellTheme.treeSprites[bellTone];
 
     // 雪花：六条主臂 + 侧枝
     var armIdx = (Math.random() * 6) | 0;
@@ -1083,12 +1095,15 @@
       shapeScratchX = p.textX * textPulse;
       shapeScratchY = p.textY * textPulse;
     } else if (shape === 'bell') {
-      var swing = Math.sin(time * 2.2) * 0.065;
+      var bellG = BELL_GROUPS[p.bellGroup];
+      var swing = Math.sin(time * 2.2 + bellG.phase) * 0.075;
       var csb = Math.cos(swing), snb = Math.sin(swing);
-      var bdx = p.bellX;
-      var bdy = p.bellY - 1.0;
-      shapeScratchX = bdx * csb - bdy * snb;
-      shapeScratchY = bdx * snb + bdy * csb + 1.0;
+      var bdx = p.bellLX;
+      var bdy = p.bellLY - 1.0;
+      var brx = bdx * csb - bdy * snb;
+      var bry = bdx * snb + bdy * csb + 1.0;
+      shapeScratchX = bellG.x + brx * bellG.s;
+      shapeScratchY = bellG.y + bry * bellG.s;
     } else if (shape === 'snowflake') {
       var ss = time * 0.12;
       var cs = Math.cos(ss), sn = Math.sin(ss);
@@ -1285,9 +1300,21 @@
     var tw = 0.85 + 0.15 * Math.sin(time * p.speed + p.phase);
     var alpha = p.baseAlpha * tw * depth * fade;
     if (alpha > 1) alpha = 1;
-    ctx.globalAlpha = alpha;
     var sz = p.size * S * size;
-    ctx.drawImage(p.sprite, cx + ux * S - sz / 2, cy - uy * S - sz / 2, sz, sz);
+    var drawX = cx + ux * S - sz / 2;
+    var drawY = cy - uy * S - sz / 2;
+    if (p.bellSprite && bellSpriteMix > 0.999) {
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(p.bellSprite, drawX, drawY, sz, sz);
+    } else if (p.bellSprite && bellSpriteMix > 0.001) {
+      ctx.globalAlpha = alpha * (1 - bellSpriteMix);
+      ctx.drawImage(p.sprite, drawX, drawY, sz, sz);
+      ctx.globalAlpha = alpha * bellSpriteMix;
+      ctx.drawImage(p.bellSprite, drawX, drawY, sz, sz);
+    } else {
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(p.sprite, drawX, drawY, sz, sz);
+    }
   }
 
   function drawRibbonStage(cosR, sinR, far, fade) {
@@ -1509,6 +1536,10 @@
     }
 
     shapeEase = shapeMix * shapeMix * (3 - 2 * shapeMix);
+    if (shapeA === 'bell' && shapeB === 'bell') bellSpriteMix = 1;
+    else if (shapeB === 'bell') bellSpriteMix = shapeEase;
+    else if (shapeA === 'bell') bellSpriteMix = 1 - shapeEase;
+    else bellSpriteMix = 0;
     var treeAlpha = (shapeA === 'tree' ? 1 - shapeEase : 0) + (shapeB === 'tree' ? shapeEase : 0);
 
     if (formSec > 4.8) {
