@@ -1047,6 +1047,7 @@
   if (bgm && musicBtn) {
     bgm.volume = 0.8;
     bgm.loop = true;
+    bgm.muted = false;
 
     musicBtn.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
 
@@ -1061,6 +1062,7 @@
 
     function startMusic() {
       if (!bgm.paused) return;
+      bgm.muted = false;
       try {
         var playPromise = bgm.play();
         if (playPromise && playPromise.catch) playPromise.catch(function () {});
@@ -1068,10 +1070,12 @@
     }
 
     musicBtn.addEventListener('click', function () {
+      var wasMuted = bgm.muted;
+      if (wasMuted) bgm.muted = false;
       if (bgm.paused) {
         musicUserPaused = false;
         startMusic();
-      } else {
+      } else if (!wasMuted) {
         musicUserPaused = true;
         bgm.pause();
       }
@@ -1091,6 +1095,7 @@
 
     function maybeStartMusic(e) {
       if (e && e.target && e.target.closest && e.target.closest('.music-btn')) return;
+      if (bgm.muted) bgm.muted = false;
       if (bgm.paused && !musicUserPaused) startMusic();
     }
 
