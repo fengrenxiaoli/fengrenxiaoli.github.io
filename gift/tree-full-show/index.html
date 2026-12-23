@@ -720,10 +720,11 @@
   var autoTimer = AUTO_INTERVAL;
   var musicUserPaused = false;
   var SHAPE_MORPH_TIME = 1.8;
-  var SHAPE_SCHEDULE = ['tree', 'galaxy', 'tree', 'star', 'tree', 'snowflake', 'tree', 'galaxy', 'tree', 'star', 'tree', 'fireworks'];
+  var SHAPE_SCHEDULE = ['tree', 'galaxy', 'tree', 'star', 'tree', 'snowflake', 'tree', 'text', 'tree', 'bell', 'tree', 'fireworks'];
   var shapeStep = 0;
   var fireworksActive = false;
   var fireworkTimer = 0;
+  var textTargetsReady = false;
   var shapeA = 'tree';
   var shapeB = 'tree';
   var shapeMix = 1;
@@ -853,6 +854,7 @@
       var nextTheme = AUTO_THEMES[(autoIdx + 1) % AUTO_THEMES.length];
       applyTheme(nextTheme);
     }
+    if (entry === 'text' && !textTargetsReady) buildTextTargets();
     fireworksActive = (entry === 'fireworks');
     var next = fireworksActive ? 'tree' : entry;
     if (next !== shapeB) {
@@ -902,6 +904,42 @@
     p.starX = starX;
     p.starY = starY;
 
+    // 铃铛：吊环、钟身、钟口和铃舌
+    var bellQ = Math.random();
+    var bellX, bellY;
+    if (bellQ < 0.06) {
+      var bellA = Math.random() * Math.PI * 2;
+      var bellR = 0.07 + Math.random() * 0.08;
+      bellX = Math.cos(bellA) * bellR;
+      bellY = 0.94 + Math.sin(bellA) * bellR;
+    } else if (bellQ < 0.15) {
+      var clapA = Math.random() * Math.PI * 2;
+      var clapR = 0.14 * Math.sqrt(Math.random());
+      bellX = Math.cos(clapA) * clapR;
+      bellY = -0.95 + Math.sin(clapA) * clapR * 0.9;
+    } else {
+      bellY = -0.80 + Math.random() * 1.62;
+      var bellHalf;
+      if (bellY >= 0.35) {
+        var bellU = Math.min(1, (bellY - 0.35) / 0.47);
+        bellHalf = 0.10 + 0.38 * Math.sqrt(Math.max(0, 1 - bellU * bellU));
+      } else if (bellY >= -0.58) {
+        var bellV = (0.35 - bellY) / 0.93;
+        bellHalf = 0.48 + 0.22 * Math.pow(bellV, 1.3);
+      } else {
+        var bellW = (-0.58 - bellY) / 0.22;
+        bellHalf = 0.70 + 0.17 * bellW;
+      }
+      if (Math.random() < 0.35) {
+        var bellSide = Math.random() < 0.5 ? -1 : 1;
+        bellX = bellSide * bellHalf * (0.92 + Math.random() * 0.08);
+      } else {
+        bellX = (Math.random() * 2 - 1) * bellHalf;
+      }
+    }
+    p.bellX = bellX;
+    p.bellY = bellY;
+
     // 雪花：六条主臂 + 侧枝
     var armIdx = (Math.random() * 6) | 0;
     var ang = armIdx * Math.PI / 3;
@@ -935,6 +973,89 @@
     for (i = 0; i < sparkles.length; i++) assignShapeTargets(sparkles[i]);
   }
 
+  function buildTextTargets() {
+    if (textTargetsReady) return;
+    var i, p;
+    var list = [];
+    for (i = 0; i < tree.length; i++) list.push(tree[i]);
+    for (i = 0; i < ornaments.length; i++) list.push(ornaments[i]);
+    for (i = 0; i < sparkles.length; i++) list.push(sparkles[i]);
+
+    var cw = 900, ch = 520;
+    var textCanvas = document.createElement('canvas');
+    textCanvas.width = cw;
+    textCanvas.height = ch;
+    var tctx = textCanvas.getContext('2d');
+    var family = '"Gift Script", "Snell Roundhand", "Segoe Script", "Brush Script MT", "Apple Chancery", "Lucida Handwriting", Georgia, serif';
+    var fontSize = 170;
+    var filledX = [], filledY = [];
+    var minX = 0, maxX = -1, minY = 0, maxY = -1;
+
+    if (tctx) {
+      try {
+        tctx.font = '600 ' + fontSize + 'px ' + family;
+        var maxW = Math.max(tctx.measureText('Merry').width, tctx.measureText('Christmas').width);
+        var allowedW = cw * 0.86;
+        if (maxW > allowedW) {
+          fontSize *= allowedW / maxW;
+          tctx.font = '600 ' + fontSize + 'px ' + family;
+        }
+        var lineGap = fontSize * 1.08;
+        tctx.textAlign = 'center';
+        tctx.textBaseline = 'middle';
+        tctx.fillStyle = '#fff';
+        tctx.strokeStyle = '#fff';
+        tctx.lineWidth = Math.max(2, fontSize * 0.02);
+        var midY = ch / 2;
+        tctx.strokeText('Merry', cw / 2, midY - lineGap / 2);
+        tctx.fillText('Merry', cw / 2, midY - lineGap / 2);
+        tctx.strokeText('Christmas', cw / 2, midY + lineGap / 2);
+        tctx.fillText('Christmas', cw / 2, midY + lineGap / 2);
+        var img = tctx.getImageData(0, 0, cw, ch).data;
+        minX = cw; maxX = -1; minY = ch; maxY = -1;
+        for (var yy = 0; yy < ch; yy++) {
+          for (var xx = 0; xx < cw; xx++) {
+            if (img[(yy * cw + xx) * 4 + 3] > 80) {
+              filledX.push(xx);
+              filledY.push(yy);
+              if (xx < minX) minX = xx;
+              if (xx > maxX) maxX = xx;
+              if (yy < minY) minY = yy;
+              if (yy > maxY) maxY = yy;
+            }
+          }
+        }
+      } catch (err) {
+        filledX = [];
+      }
+    }
+
+    if (!filledX.length) {
+      for (i = 0; i < list.length; i++) {
+        p = list[i];
+        var row = i % 2;
+        var col = i / list.length;
+        p.textX = (col - 0.5) * 1.8;
+        p.textY = row === 0 ? 0.25 : -0.25;
+      }
+      textTargetsReady = true;
+      return;
+    }
+
+    var bboxW = maxX - minX + 1;
+    var bboxH = maxY - minY + 1;
+    var scale = Math.min(2.05 / bboxW, 1.35 / bboxH);
+    var centerX = (minX + maxX) / 2;
+    var centerY = (minY + maxY) / 2;
+    for (i = 0; i < list.length; i++) {
+      p = list[i];
+      var k = (Math.random() * filledX.length) | 0;
+      p.textX = (filledX[k] - centerX) * scale;
+      p.textY = (centerY - filledY[k]) * scale;
+    }
+    textTargetsReady = true;
+  }
+
   function getShapeSample(p, shape, time, persp, treeX, treeY) {
     if (shape === 'tree') {
       shapeScratchX = treeX;
@@ -957,6 +1078,17 @@
       var ssx = p.starX * sp, ssy = p.starY * sp;
       shapeScratchX = ssx * scr - ssy * ssr;
       shapeScratchY = ssx * ssr + ssy * scr;
+    } else if (shape === 'text') {
+      var textPulse = 1 + 0.015 * Math.sin(time * 2.0);
+      shapeScratchX = p.textX * textPulse;
+      shapeScratchY = p.textY * textPulse;
+    } else if (shape === 'bell') {
+      var swing = Math.sin(time * 2.2) * 0.065;
+      var csb = Math.cos(swing), snb = Math.sin(swing);
+      var bdx = p.bellX;
+      var bdy = p.bellY - 1.0;
+      shapeScratchX = bdx * csb - bdy * snb;
+      shapeScratchY = bdx * snb + bdy * csb + 1.0;
     } else if (shape === 'snowflake') {
       var ss = time * 0.12;
       var cs = Math.cos(ss), sn = Math.sin(ss);
@@ -1569,6 +1701,9 @@
   window.addEventListener('resize', resize, { passive: true });
   window.addEventListener('pointerdown', spawnBurst, { passive: true });
   resize();
+  if (document.fonts && document.fonts.load) {
+    try { document.fonts.load('600 160px "Gift Script"', 'Merry Christmas'); } catch (err) {}
+  }
   build();
   applyTheme(initialThemeName);
   requestAnimationFrame(frame);
