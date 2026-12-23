@@ -6,6 +6,13 @@
 <meta name="theme-color" content="#07050d">
 <title>Merry Christmas</title>
 <style>
+  @font-face {
+    font-family: "Gift Script";
+    src: url("../fonts/dancing-script-latin-600.woff2") format("woff2");
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+  }
   :root {
     color-scheme: dark;
     --accent: #ffd36b;
@@ -46,10 +53,11 @@
   }
   .overlay.show { opacity: 1; }
   .title {
-    font-family: "Snell Roundhand", "Segoe Script", "Brush Script MT", "Apple Chancery", "Lucida Handwriting", cursive;
-    font-size: clamp(28px, 7.4vw, 40px);
-    letter-spacing: .02em;
-    font-weight: 500;
+    font-family: "Gift Script", "Snell Roundhand", "Segoe Script", "Brush Script MT", "Apple Chancery", "Lucida Handwriting", Georgia, "Times New Roman", serif;
+    font-size: clamp(32px, 9vw, 48px);
+    letter-spacing: .01em;
+    font-weight: 600;
+    line-height: 1.15;
     text-shadow: 0 0 26px var(--glow), 0 2px 10px rgba(0, 0, 0, .6);
   }
   .sub {
@@ -73,49 +81,6 @@
     user-select: none;
   }
   .hint.hide { opacity: 0; }
-  .theme-bar {
-    margin-top: 12px;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-items: center;
-    gap: 8px;
-    pointer-events: none;
-    user-select: none;
-  }
-  .overlay.show .theme-bar { pointer-events: auto; }
-  .theme-label {
-    font-size: 11px;
-    letter-spacing: .18em;
-    color: rgba(255, 255, 255, .45);
-    margin-right: 2px;
-  }
-  .theme-btn {
-    -webkit-appearance: none;
-    appearance: none;
-    font-family: inherit;
-    font-size: 12px;
-    letter-spacing: .08em;
-    color: rgba(255, 255, 255, .72);
-    background: rgba(10, 8, 16, .48);
-    border: 1px solid rgba(255, 255, 255, .18);
-    border-radius: 999px;
-    min-height: 44px;
-    padding: 10px 14px;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-    transition: border-color .25s, color .25s, box-shadow .25s, background .25s;
-  }
-  .theme-btn.active {
-    color: #fff;
-    border-color: var(--accent);
-    background: rgba(255, 255, 255, .07);
-    box-shadow: 0 0 16px var(--glow);
-  }
-  .theme-btn:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 3px;
-  }
   .music-btn {
     position: fixed;
     z-index: 3;
@@ -166,7 +131,6 @@
     .overlay { bottom: max(12px, env(safe-area-inset-bottom)); }
     .title { font-size: 22px; }
     .sub { display: none; }
-    .theme-bar { margin-top: 6px; }
   }
 </style>
 </head>
@@ -186,12 +150,6 @@
 <div class="overlay" id="overlay">
   <div class="title">Merry Christmas</div>
   <div class="sub">A LITTLE GIFT</div>
-  <div class="theme-bar" id="themeBar" role="group" aria-label="配色">
-    <span class="theme-label">配色</span>
-    <button type="button" class="theme-btn active" data-theme="gold" aria-pressed="true">香槟</button>
-    <button type="button" class="theme-btn" data-theme="green" aria-pressed="false">森林</button>
-    <button type="button" class="theme-btn" data-theme="blue" aria-pressed="false">冰蓝</button>
-  </div>
 </div>
 <audio id="bgm" src="../lastchristmas.m4a" loop preload="auto"></audio>
 <script>
@@ -819,13 +777,6 @@
     document.documentElement.style.setProperty('--glow', theme.glow);
     document.documentElement.style.setProperty('--accent', theme.accent);
     document.body.style.background = theme.background;
-    var buttons = document.querySelectorAll('.theme-btn');
-    for (i = 0; i < buttons.length; i++) {
-      var btn = buttons[i];
-      var active = btn.getAttribute('data-theme') === currentThemeName;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    }
   }
 
   function drawParticle(p, cosR, sinR, time) {
@@ -980,7 +931,7 @@
   }
 
   function spawnBurst(e) {
-    if (e && e.target && e.target.closest && (e.target.closest('.theme-bar') || e.target.closest('.music-btn'))) return;
+    if (e && e.target && e.target.closest && e.target.closest('.music-btn')) return;
     emitBurst();
     hint.classList.add('hide');
   }
@@ -1091,18 +1042,6 @@
     }
 
     requestAnimationFrame(frame);
-  }
-
-  var themeBar = document.getElementById('themeBar');
-  if (themeBar) {
-    themeBar.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
-    themeBar.addEventListener('click', function (e) {
-      var btn = e.target && e.target.closest ? e.target.closest('.theme-btn') : null;
-      if (btn) {
-        applyTheme(btn.getAttribute('data-theme'));
-        autoTimer = AUTO_INTERVAL;
-      }
-    });
   }
 
   if (bgm && musicBtn) {
